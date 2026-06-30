@@ -1,0 +1,14 @@
+[Unit]
+Description=PPP connection to ESP32 bridge
+After=dev-ttyUSB0.device
+BindsTo=dev-ttyUSB0.device
+
+[Service]
+Type=simple
+ExecStartPre=/usr/bin/sleep 8
+ExecStart=/usr/sbin/pppd call esp32
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
