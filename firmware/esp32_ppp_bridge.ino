@@ -21,6 +21,14 @@ static void proxy_session(void *arg) {
     int in_fd = (int)(long)arg;
     int out_fd = socket(AF_INET, SOCK_STREAM, 0);
     if (out_fd < 0) { close(in_fd); vTaskDelete(NULL); return; }
+
+    // Forzar salida por interfaz PPP
+    struct sockaddr_in src;
+    src.sin_family = AF_INET;
+    src.sin_port = 0;
+    src.sin_addr.s_addr = inet_addr("192.168.2.1");
+    bind(out_fd, (struct sockaddr *)&src, sizeof(src));
+
     struct sockaddr_in dst;
     dst.sin_family = AF_INET;
     dst.sin_port = htons(22);
@@ -28,6 +36,7 @@ static void proxy_session(void *arg) {
     if (connect(out_fd, (struct sockaddr *)&dst, sizeof(dst)) < 0) {
         close(in_fd); close(out_fd); vTaskDelete(NULL); return;
     }
+    digitalWrite(LED_GPIO, !digitalRead(LED_GPIO));
     while (1) {
         fd_set rfds;
         FD_ZERO(&rfds);
@@ -49,6 +58,7 @@ static void proxy_session(void *arg) {
             write(in_fd, buf, n);
         }
     }
+    digitalWrite(LED_GPIO, !digitalRead(LED_GPIO));
     close(in_fd); close(out_fd);
     vTaskDelete(NULL);
 }
