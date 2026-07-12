@@ -1,5 +1,7 @@
 #include <Arduino.h>
 #include <WiFi.h>
+#include <Wire.h>
+#include <LiquidCrystal_I2C.h>
 #include "soc/uart_reg.h"
 #include "esp_netif.h"
 #include "lwip/netif.h"
@@ -16,13 +18,17 @@
 
 static ppp_pcb *g_ppp = NULL;
 static esp_netif_t *g_ppp_netif = NULL;
+static volatile bool g_ppp_up = false;
+static volatile int g_active_sessions = 0;
+static LiquidCrystal_I2C lcd(0x27, 16, 2);
 
 static void proxy_session(void *arg) {
     int in_fd = (int)(long)arg;
     int out_fd = socket(AF_INET, SOCK_STREAM, 0);
     if (out_fd < 0) { close(in_fd); vTaskDelete(NULL); return; }
 
-    // Forzar salida por interfaz PPP
+    g_active_sessions++;
+
     struct sockaddr_in src;
     src.sin_family = AF_INET;
     src.sin_port = 0;
@@ -34,6 +40,7 @@ static void proxy_session(void *arg) {
     dst.sin_port = htons(22);
     dst.sin_addr.s_addr = inet_addr("192.168.2.2");
     if (connect(out_fd, (struct sockaddr *)&dst, sizeof(dst)) < 0) {
+        g_active_sessions--;
         close(in_fd); close(out_fd); vTaskDelete(NULL); return;
     }
     digitalWrite(LED_GPIO, !digitalRead(LED_GPIO));
@@ -58,6 +65,7 @@ static void proxy_session(void *arg) {
             write(in_fd, buf, n);
         }
     }
+    g_active_sessions--;
     digitalWrite(LED_GPIO, !digitalRead(LED_GPIO));
     close(in_fd); close(out_fd);
     vTaskDelete(NULL);
@@ -139,8 +147,10 @@ static uint32_t uart_output_cb(ppp_pcb *pcb, const void *data, uint32_t len, voi
 
 static void ppp_status_cb(ppp_pcb *pcb, int err_code, void *ctx) {
     if (err_code == PPPERR_NONE) {
+        g_ppp_up = true;
         digitalWrite(LED_GPIO, HIGH);
     } else {
+        g_ppp_up = false;
         digitalWrite(LED_GPIO, LOW);
     }
 }
@@ -165,6 +175,31 @@ static void ppp_rx_task(void *arg) {
             msg->data[i] = READ_PERI_REG(UART_FIFO_REG(0)) & 0xFF;
         }
         tcpip_callback(ppp_rx_callback, msg);
+    }
+}
+
+static void lcd_update_task(void *arg) {
+    while (1) {
+        int clients = WiFi.softAPgetStationNum();
+
+        lcd.clear();
+        lcd.setCursor(0, 0);
+        lcd.print("WiFi:192.168.4.1");
+
+        lcd.setCursor(0, 1);
+        lcd.print("PPP:");
+        lcd.print(g_ppp_up ? "OK " : "DOWN");
+
+        if (clients > 0) {
+            lcd.setCursor(9, 1);
+            lcd.print("U:");
+            lcd.print(clients);
+        } else {
+            lcd.setCursor(9, 1);
+            lcd.print("No devs");
+        }
+
+        vTaskDelay(pdMS_TO_TICKS(3000));
     }
 }
 
@@ -195,6 +230,14 @@ void setup() {
     xTaskCreate(proxy_acceptor, "proxy_acceptor", 4096, NULL, 10, NULL);
 
     tcpip_callback(ppp_start_callback, g_ppp);
+
+    Wire.begin(21, 22);
+    lcd.init();
+    lcd.backlight();
+    lcd.setCursor(0, 0);
+    lcd.print("PPP Bridge v2");
+
+    xTaskCreate(lcd_update_task, "lcd_update", 4096, NULL, 1, NULL);
 
     while (1) delay(1000);
 }
