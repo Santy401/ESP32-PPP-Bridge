@@ -6,7 +6,11 @@ Turn an ESP32 into a **WiFi-to-Serial-PPP bridge** so a laptop can SSH into a se
 Laptop ──WiFi──> ESP32 ──USB/PPP──> Server
 ```
 
-Built for the Lenovo ThinkCentre M60e Tiny with broken Intel WiFi (iwlwifi firmware crash) and an ESP32-WROOM-32 with CP210x USB-serial.
+## Why
+
+My Lenovo ThinkCentre M60e Tiny has a broken Intel WiFi card (iwlwifi firmware crash). The server has no Ethernet port, no WiFi, and no monitor — it's completely headless. I needed a way to SSH into it without buying extra hardware.
+
+The solution: an ESP32-WROOM-32 with CP210x USB-serial acts as a bridge. The laptop connects to the ESP32's WiFi, and the ESP32 forwards SSH traffic over USB/PPP to the server. No drivers to install on the server, no extra network cards — just a $3 microcontroller and a USB cable.
 
 ## Quick Start
 
@@ -67,11 +71,11 @@ esp32-ppp-bridge/
 
 ## How It Works (in 30 seconds)
 
-1. ESP32 boots → creates WiFi AP + initializes PPP over UART0
-2. Server's systemd starts pppd → establishes PPP link (192.168.2.0/30)
-3. ESP32 starts a TCP proxy on port 2222 → binds to all interfaces
-4. Laptop connects to ESP32 WiFi → SSHes to 192.168.4.1:2222
-5. Proxy forwards to 192.168.2.2:22 → server SSH responds
+1. ESP32 boots -> creates WiFi AP + initializes PPP over UART0
+2. Server's systemd starts pppd -> establishes PPP link (192.168.2.0/30)
+3. ESP32 starts a TCP proxy on port 2222 -> binds to all interfaces
+4. Laptop connects to ESP32 WiFi -> SSHes to 192.168.4.1:2222
+5. Proxy forwards to 192.168.2.2:22 -> server SSH responds
 
 ## Constraints
 
@@ -83,16 +87,29 @@ esp32-ppp-bridge/
 ## Troubleshooting
 
 ### PPP link not establishing
+
 ```bash
 sudo journalctl -u ppp-esp32.service -f
 ```
+
 Look for LCP negotiation. If you see only `sent [LCP ConfReq]` without `rcvd`, the ESP32 might not have booted yet — wait 15s and retry.
 
 ### Proxy not accepting connections
+
 ```bash
 nmap -p 2222 192.168.4.1
 ```
+
 Port should be open. If not, the ESP32 firmware might have crashed — reflash it.
 
 ### Slow SSH
+
 That's the 115200 baud bottleneck. It's usable for terminal work, not for file transfers.
+
+## Technologies
+
+ESP32-WROOM-32, Arduino CLI, pppd, systemd, C++, UART/PPP/TCP proxy
+
+## License
+
+MIT
