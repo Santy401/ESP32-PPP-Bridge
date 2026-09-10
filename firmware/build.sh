@@ -1,8 +1,9 @@
 #!/bin/bash
-# ESP32 PPP Bridge — Firmware build & flash script
-# Prerequisites: arduino-cli installed, ESP32 core added:
+# ESP32 PPP Bridge — Firmware build & flash script (LCD display branch)
+# Prerequisites: arduino-cli installed, ESP32 core + LCD library:
 #   arduino-cli core update-index
 #   arduino-cli core install esp32:esp32
+#   arduino-cli lib install "LiquidCrystal I2C"
 
 set -euo pipefail
 
